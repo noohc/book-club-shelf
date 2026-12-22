@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book Club Shelf</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Book Club Shelf</h1>
+    <p class="user-bar" id="user-bar" hidden>
+      Signed in as <strong id="user-name"></strong>
+      <button type="button" class="link-btn" id="logout-btn">Log out</button>
+    </p>
+  </header>
+
+  <!-- Shown while checking whether you're logged in, or for setup problems -->
+  <p class="notice" id="notice">Loading…</p>
+
+  <!-- Log in -->
+  <section class="login" id="login-view" hidden>
+    <form id="login-form">
+      <h2>Log in</h2>
+      <label>
+        Email
+        <input type="email" id="login-email" required autocomplete="email">
+      </label>
+      <label>
+        Password
+        <input type="password" id="login-password" required autocomplete="current-password">
+      </label>
+      <p class="error" id="login-error" hidden></p>
+      <button type="submit" class="btn primary" id="login-btn">Log in</button>
+    </form>
+  </section>
+
+  <div id="app-view" hidden>
+    <!-- On phones, these tabs switch between readers. Hidden on computers. -->
+    <nav class="tabs" id="tabs" aria-label="Choose reader"></nav>
+
+    <main class="shelves" id="shelves"></main>
+
+    <!-- Book Club: chat messages + shelf updates in one live stream -->
+    <section class="club" aria-label="Book Club chat">
+      <div class="club-head"><h2>Book Club</h2></div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+      <form class="chat-form" id="chat-form">
+        <textarea id="chat-input" rows="1" maxlength="2000"
+                  placeholder="Message the club… (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button type="submit" class="btn primary" id="chat-send">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- Add / edit form, shown as a pop-up -->
+  <dialog id="entry-dialog">
+    <form id="entry-form" method="dialog">
+      <h2 id="dialog-title">Add a series</h2>
+
+      <div class="field">
+        <label for="f-title">Title</label>
+        <div class="title-row">
+          <input type="text" id="f-title" required maxlength="200" autocomplete="off">
+          <button type="button" class="btn ghost" id="lookup-btn">Find book</button>
+        </div>
+        <small class="hint">Published book? Click "Find book" to fill in the cover and author. Webnovels: fill in by hand.</small>
+        <div class="lookup-results" id="lookup-results" hidden></div>
+      </div>
+
+      <label>
+        Author
+        <input type="text" id="f-author" maxlength="200" autocomplete="off">
+      </label>
+
+      <label>
+        Status
+        <select id="f-status">
+          <option value="reading">Reading</option>
+          <option value="on_hold">On Hold</option>
+          <option value="finished">Finished</option>
+          <option value="plan">Plan to read</option>
+          <option value="dropped">Dropped</option>
+        </select>
+      </label>
+
+      <label>
+        Medium
+        <input type="text" id="f-medium" list="medium-options" maxlength="50" autocomplete="off"
+               placeholder="Pick one or type your own">
+        <datalist id="medium-options">
+          <option value="Royal Road">
+          <option value="Kindle">
+          <option value="Ebook">
+          <option value="Physical book">
+          <option value="Audiobook">
+          <option value="Webnovel site">
+        </datalist>
+      </label>
+
+      <div class="row">
+        <label>
+          I'm on chapter
+          <input type="number" id="f-current" min="0" step="1" inputmode="numeric" placeholder="e.g. 120">
+        </label>
+        <label>
+          Total chapters (so far)
+          <input type="number" id="f-chapters" min="0" step="1" inputmode="numeric" placeholder="e.g. 450">
+        </label>
+      </div>
+
+      <div class="field">
+        <span>Rating</span>
+        <div class="star-input" id="f-rating" role="slider" tabindex="0"
+             aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
+          <span class="stars-bg">★★★★★</span>
+          <span class="stars-fill">★★★★★</span>
+        </div>
+        <button type="button" class="link-btn" id="clear-rating">Clear rating</button>
+      </div>
+
+      <label>
+        Where I read it (link)
+        <input type="url" id="f-source" maxlength="1000" placeholder="https://www.royalroad.com/fiction/…">
+      </label>
+
+      <label>
+        Cover image (link)
+        <input type="url" id="f-cover" maxlength="1000" placeholder="https://…">
+        <small class="hint">On the book's page, right-click the cover → "Copy image address", then paste here.</small>
+      </label>
+
+      <label>
+        Notes
+        <textarea id="f-notes" rows="3" maxlength="1000" placeholder="What do you think so far?"></textarea>
+      </label>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" id="delete-btn" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" id="cancel-btn">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Supabase's helper code (handles logins and the database) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Your project's address and public key -->
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
