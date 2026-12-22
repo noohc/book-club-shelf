@@ -40,8 +40,8 @@ let myReader = null;              // "chun" | "daeun" | "sun"
 let activeReader = READERS[0].id; // which tab is showing on phones
 let editingId = null;             // id of the entry being edited, or null when adding
 const filters = { chun: "all", daeun: "all", sun: "all" }; // status filter per column
-const SHELF_LIMIT = 5;                                       // cards shown before "Show all"
-const expanded = { chun: false, daeun: false, sun: false };  // which shelves show everything
+const PER_PAGE = 3;                                          // cards per shelf page
+const shelfPage = { chun: 0, daeun: 0, sun: 0 };             // current page per shelf (0 = first)
 
 // ---------- Logging in and out ----------
 const loginForm = document.getElementById("login-form");
@@ -170,7 +170,7 @@ function render() {
         const chip = make("button", "chip", `${key === "all" ? "All" : STATUS_LABELS[key]} (${n})`);
         chip.type = "button";
         chip.setAttribute("aria-pressed", key === current);
-        chip.addEventListener("click", () => { filters[r.id] = key; render(); });
+        chip.addEventListener("click", () => { filters[r.id] = key; shelfPage[r.id] = 0; render(); });
         chips.appendChild(chip);
       }
       shelf.appendChild(chips);
@@ -184,19 +184,32 @@ function render() {
       shelf.appendChild(make("p", "empty", `Nothing marked "${STATUS_LABELS[current]}".`));
     }
 
-    // Only the most recently updated few, unless this shelf is expanded
-    const visible = expanded[r.id] ? shown : shown.slice(0, SHELF_LIMIT);
-    for (const e of visible) {
+    // Pages of 3: keep the page number valid if entries were removed or filtered
+    const totalPages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
+    const page = Math.min(shelfPage[r.id], totalPages - 1);
+    shelfPage[r.id] = page;
+    for (const e of shown.slice(page * PER_PAGE, (page + 1) * PER_PAGE)) {
       shelf.appendChild(buildCard(e, isMine));
     }
 
-    if (shown.length > SHELF_LIMIT) {
-      const more = make("button", "btn show-more",
-        expanded[r.id] ? "▲ Show less" : `▼ Show all ${shown.length}`);
-      more.type = "button";
-      more.setAttribute("aria-expanded", expanded[r.id]);
-      more.addEventListener("click", () => toggleShelf(r.id));
-      shelf.appendChild(more);
+    if (totalPages > 1) {
+      const pager = make("div", "pager");
+      const prev = make("button", "pager-btn", "‹");
+      prev.type = "button";
+      prev.disabled = page === 0;
+      prev.setAttribute("aria-label", `Previous page of ${r.name}'s shelf`);
+      prev.addEventListener("click", () => { shelfPage[r.id] = page - 1; render(); });
+
+      const label = make("span", "pager-label", `Page ${page + 1} of ${totalPages}`);
+
+      const next = make("button", "pager-btn", "›");
+      next.type = "button";
+      next.disabled = page >= totalPages - 1;
+      next.setAttribute("aria-label", `Next page of ${r.name}'s shelf`);
+      next.addEventListener("click", () => { shelfPage[r.id] = page + 1; render(); });
+
+      pager.append(prev, label, next);
+      shelf.appendChild(pager);
     }
 
     if (isMine) {
@@ -209,19 +222,6 @@ function render() {
     }
 
     shelvesEl.appendChild(shelf);
-  }
-}
-
-function toggleShelf(readerId) {
-  const collapsing = expanded[readerId];
-  expanded[readerId] = !collapsing;
-  render();
-  // After collapsing a long shelf, bring its top back into view
-  if (collapsing) {
-    const shelfEl = shelvesEl.children[READERS.findIndex(r => r.id === readerId)];
-    if (shelfEl && shelfEl.getBoundingClientRect().top < 0) {
-      shelfEl.scrollIntoView({ block: "start", behavior: "smooth" });
-    }
   }
 }
 

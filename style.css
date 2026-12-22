@@ -377,16 +377,28 @@ body {
   color: #f0dfb4;
 }
 .add-btn:hover { background: rgba(255, 255, 255, 0.07); }
-.show-more {
-  width: 100%;
-  margin-bottom: 0.4rem;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid #8a6a2f;
-  color: #f0dfb4;
-  font-size: 0.9rem;
-  padding: 0.35rem 1rem;
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: -0.4rem 0 0.6rem;
 }
-.show-more:hover { background: rgba(255, 255, 255, 0.12); }
+.pager-label { color: #f0dfb4; font-size: 0.9rem; min-width: 7.5em; text-align: center; }
+.pager-btn {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  border: 1px solid #8a6a2f;
+  background: linear-gradient(to bottom, #f0dfb4, #c9a96a);
+  color: #3b2414;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+.pager-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.pager-btn:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
 .link-btn {
   background: none;
   border: none;
