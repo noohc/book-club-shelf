@@ -40,6 +40,8 @@ let myReader = null;              // "chun" | "daeun" | "sun"
 let activeReader = READERS[0].id; // which tab is showing on phones
 let editingId = null;             // id of the entry being edited, or null when adding
 const filters = { chun: "all", daeun: "all", sun: "all" }; // status filter per column
+const SHELF_LIMIT = 5;                                       // cards shown before "Show all"
+const expanded = { chun: false, daeun: false, sun: false };  // which shelves show everything
 
 // ---------- Logging in and out ----------
 const loginForm = document.getElementById("login-form");
@@ -182,8 +184,19 @@ function render() {
       shelf.appendChild(make("p", "empty", `Nothing marked "${STATUS_LABELS[current]}".`));
     }
 
-    for (const e of shown) {
+    // Only the most recently updated few, unless this shelf is expanded
+    const visible = expanded[r.id] ? shown : shown.slice(0, SHELF_LIMIT);
+    for (const e of visible) {
       shelf.appendChild(buildCard(e, isMine));
+    }
+
+    if (shown.length > SHELF_LIMIT) {
+      const more = make("button", "btn show-more",
+        expanded[r.id] ? "▲ Show less" : `▼ Show all ${shown.length}`);
+      more.type = "button";
+      more.setAttribute("aria-expanded", expanded[r.id]);
+      more.addEventListener("click", () => toggleShelf(r.id));
+      shelf.appendChild(more);
     }
 
     if (isMine) {
@@ -196,6 +209,19 @@ function render() {
     }
 
     shelvesEl.appendChild(shelf);
+  }
+}
+
+function toggleShelf(readerId) {
+  const collapsing = expanded[readerId];
+  expanded[readerId] = !collapsing;
+  render();
+  // After collapsing a long shelf, bring its top back into view
+  if (collapsing) {
+    const shelfEl = shelvesEl.children[READERS.findIndex(r => r.id === readerId)];
+    if (shelfEl && shelfEl.getBoundingClientRect().top < 0) {
+      shelfEl.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
   }
 }
 
@@ -254,7 +280,9 @@ function buildCard(e, isMine) {
   if (cur != null && total) progressText = `Ch ${cur} of ${total}`;
   else if (cur != null) progressText = `Ch ${cur}`;
   else if (total) progressText = `${total} chapters`;
-  if (progressText) body.appendChild(make("div", "progress-text", progressText));
+  const pagesText = e.pages ? `${Number(e.pages).toLocaleString()} pages` : null;
+  const progressLine = [progressText, pagesText].filter(Boolean).join(" · ");
+  if (progressLine) body.appendChild(make("div", "progress-text", progressLine));
   if (cur != null && total > 0) {
     const bar = make("div", "progress");
     const fill = make("div");
@@ -405,6 +433,7 @@ const coverInput = document.getElementById("f-cover");
 const notesInput = document.getElementById("f-notes");
 const authorInput = document.getElementById("f-author");
 const mediumInput = document.getElementById("f-medium");
+const pagesInput = document.getElementById("f-pages");
 const lookupBtn = document.getElementById("lookup-btn");
 const lookupResults = document.getElementById("lookup-results");
 const deleteBtn = document.getElementById("delete-btn");
@@ -456,6 +485,7 @@ function openForm(entry) {
   notesInput.value = entry ? entry.notes || "" : "";
   authorInput.value = entry ? entry.author || "" : "";
   mediumInput.value = entry ? entry.medium || "" : "";
+  pagesInput.value = entry && entry.pages != null ? entry.pages : "";
   lookupResults.hidden = true;
   lookupResults.innerHTML = "";
   sourceInput.setCustomValidity("");
@@ -478,6 +508,7 @@ form.addEventListener("submit", async ev => {
     status: statusInput.value,
     current_chapter: numberOrNull(currentInput),
     chapters: numberOrNull(chaptersInput),
+    pages: numberOrNull(pagesInput),
     rating: formRating,
     source_url: safeUrl(sourceInput.value),
     cover_url: safeUrl(coverInput.value),
@@ -530,7 +561,7 @@ async function findBook() {
   lookupMessage("Searching…");
   try {
     const url = "https://openlibrary.org/search.json?limit=8" +
-      "&fields=title,author_name,cover_i,first_publish_year" +
+      "&fields=title,author_name,cover_i,first_publish_year,number_of_pages_median" +
       "&q=" + encodeURIComponent(query);
     const res = await fetch(url);
     if (!res.ok) throw new Error("bad response");
@@ -567,13 +598,17 @@ function showResults(docs) {
     }
     const text = make("span");
     text.appendChild(make("div", "lookup-title", d.title || "Untitled"));
-    const sub = [author, d.first_publish_year].filter(Boolean).join(" · ");
+    const pages = Number.isInteger(d.number_of_pages_median) && d.number_of_pages_median > 0
+      ? d.number_of_pages_median
+      : null;
+    const sub = [author, d.first_publish_year, pages && `${pages} pages`].filter(Boolean).join(" · ");
     if (sub) text.appendChild(make("div", "lookup-sub", sub));
     item.appendChild(text);
 
     item.addEventListener("click", () => {
       if (d.title) titleInput.value = d.title.slice(0, 200);
       if (author) authorInput.value = author.slice(0, 200);
+      if (pages) pagesInput.value = pages;
       if (cover) {
         coverInput.value = cover;
         coverInput.setCustomValidity("");
