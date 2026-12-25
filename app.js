@@ -43,6 +43,21 @@ const filters = { chun: "all", daeun: "all", sun: "all" }; // status filter per 
 const PER_PAGE = 3;                                          // cards per shelf page
 const shelfPage = { chun: 0, daeun: 0, sun: 0 };             // current page per shelf (0 = first)
 
+// Sort per shelf: "mine" (the owner's arranged order) or "recent" (recently updated).
+// Remembered on this device.
+const SORT_KEY = "book-club-shelf:sort";
+const sortMode = Object.assign({ chun: "mine", daeun: "mine", sun: "mine" },
+  (() => { try { return JSON.parse(localStorage.getItem(SORT_KEY)) || {}; } catch { return {}; } })());
+function setSortMode(readerId, mode) {
+  sortMode[readerId] = mode;
+  shelfPage[readerId] = 0;
+  try { localStorage.setItem(SORT_KEY, JSON.stringify(sortMode)); } catch { /* private mode: fine */ }
+  render();
+}
+
+let arranging = false;  // true while you're rearranging your own shelf
+let arrangeOrder = [];  // entry ids in their new order (unsaved)
+
 // ---------- Logging in and out ----------
 const loginForm = document.getElementById("login-form");
 const loginError = document.getElementById("login-error");
@@ -77,6 +92,8 @@ loginForm.addEventListener("submit", async ev => {
 
 document.getElementById("logout-btn").addEventListener("click", async () => {
   stopFeed();
+  arranging = false;
+  arrangeOrder = [];
   await db.auth.signOut();
   myReader = null;
   entries = [];
@@ -146,7 +163,7 @@ function render() {
   shelvesEl.innerHTML = "";
   for (const r of READERS) {
     const isMine = r.id === myReader;
-    const theirs = entries.filter(e => e.reader === r.id);
+    const theirs = sortForShelf(entries.filter(e => e.reader === r.id), r.id);
 
     const shelf = document.createElement("section");
     shelf.className = "shelf" + (r.id === activeReader ? " active" : "");
@@ -160,6 +177,33 @@ function render() {
     count.textContent = `${theirs.length} series`;
     head.append(h2, count);
     shelf.appendChild(head);
+
+    // Rearranging your own shelf: show the arrange list instead of the cards
+    if (isMine && arranging) {
+      buildArrangeList(shelf, theirs);
+      shelvesEl.appendChild(shelf);
+      continue;
+    }
+
+    // Sort toggle (anyone, any shelf) + Arrange button (your shelf only)
+    if (theirs.length > 1) {
+      const sortRow = make("div", "sort-row");
+      sortRow.appendChild(make("span", "sort-label", "Sort:"));
+      for (const [mode, text] of [["mine", isMine ? "My order" : `${r.name}'s order`], ["recent", "Recently updated"]]) {
+        const btn = make("button", "chip sort-chip", text);
+        btn.type = "button";
+        btn.setAttribute("aria-pressed", sortMode[r.id] === mode);
+        btn.addEventListener("click", () => setSortMode(r.id, mode));
+        sortRow.appendChild(btn);
+      }
+      if (isMine) {
+        const arrange = make("button", "small-btn arrange-btn", "↕ Arrange");
+        arrange.type = "button";
+        arrange.addEventListener("click", startArranging);
+        sortRow.appendChild(arrange);
+      }
+      shelf.appendChild(sortRow);
+    }
 
     // Filter chips: All / Reading / Finished / Plan to read / Dropped
     const current = filters[r.id];
@@ -223,6 +267,132 @@ function render() {
 
     shelvesEl.appendChild(shelf);
   }
+}
+
+// ---------- Sorting & arranging ----------
+function sortForShelf(list, readerId) {
+  if (sortMode[readerId] === "recent") return list; // already newest-updated first
+  return [...list].sort((a, b) =>
+    (a.position ?? Infinity) - (b.position ?? Infinity) ||
+    new Date(b.updated_at) - new Date(a.updated_at));
+}
+
+function startArranging() {
+  // Start from the owner's arranged order, whatever sort is showing
+  const mine = entries.filter(e => e.reader === myReader);
+  const prevMode = sortMode[myReader];
+  sortMode[myReader] = "mine";
+  arrangeOrder = sortForShelf(mine, myReader).map(e => e.id);
+  sortMode[myReader] = prevMode;
+  arranging = true;
+  render();
+}
+
+function stopArranging() {
+  arranging = false;
+  arrangeOrder = [];
+  render();
+}
+
+function moveInOrder(id, delta) {
+  const i = arrangeOrder.indexOf(id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= arrangeOrder.length) return;
+  [arrangeOrder[i], arrangeOrder[j]] = [arrangeOrder[j], arrangeOrder[i]];
+  render();
+}
+
+function buildArrangeList(shelf, mine) {
+  // Keep the unsaved order; series added meanwhile (e.g. on another device) go on top
+  const byId = new Map(mine.map(e => [e.id, e]));
+  const added = mine.filter(e => !arrangeOrder.includes(e.id)).map(e => e.id);
+  arrangeOrder = [...added, ...arrangeOrder.filter(id => byId.has(id))];
+
+  shelf.appendChild(make("p", "arrange-help",
+    "Drag ≡ to move a series, or use ▲ ▼. Then click Done to save."));
+
+  const list = make("ul", "arrange-list");
+  arrangeOrder.forEach((id, index) => {
+    const e = byId.get(id);
+    const item = make("li", "arrange-item");
+    item.dataset.id = id;
+
+    const handle = make("span", "drag-handle", "≡");
+    handle.title = "Drag to move";
+    handle.setAttribute("aria-hidden", "true");
+    item.appendChild(handle);
+
+    const cover = safeUrl(e.cover_url);
+    if (cover) {
+      const img = make("img", "arrange-cover");
+      img.src = cover;
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => img.remove());
+      item.appendChild(img);
+    }
+
+    item.appendChild(make("span", "arrange-title", e.title));
+
+    const up = make("button", "arrow-btn", "▲");
+    up.type = "button";
+    up.disabled = index === 0;
+    up.setAttribute("aria-label", `Move ${e.title} up`);
+    up.addEventListener("click", () => moveInOrder(id, -1));
+    const down = make("button", "arrow-btn", "▼");
+    down.type = "button";
+    down.disabled = index === arrangeOrder.length - 1;
+    down.setAttribute("aria-label", `Move ${e.title} down`);
+    down.addEventListener("click", () => moveInOrder(id, 1));
+    item.append(up, down);
+
+    list.appendChild(item);
+  });
+  shelf.appendChild(list);
+
+  // Drag and drop (mouse + touch) via SortableJS
+  if (window.Sortable) {
+    window.Sortable.create(list, {
+      handle: ".drag-handle",
+      animation: 150,
+      ghostClass: "arrange-ghost",
+      onEnd: () => {
+        arrangeOrder = [...list.children].map(li => li.dataset.id);
+        render(); // refresh which ▲▼ buttons are disabled
+      },
+    });
+  }
+
+  const actions = make("div", "arrange-actions");
+  const cancel = make("button", "btn ghost arrange-cancel", "Cancel");
+  cancel.type = "button";
+  cancel.addEventListener("click", stopArranging);
+  const done = make("button", "btn primary", "Done");
+  done.type = "button";
+  done.addEventListener("click", () => saveArrangement(done));
+  actions.append(cancel, done);
+  shelf.appendChild(actions);
+}
+
+async function saveArrangement(button) {
+  button.disabled = true;
+  button.textContent = "Saving…";
+  const { error } = await db.rpc("set_shelf_order", { entry_ids: arrangeOrder });
+  if (error) {
+    console.error(error);
+    button.disabled = false;
+    button.textContent = "Done";
+    alert(/set_shelf_order/.test(error.message || "")
+      ? "The database needs an update: run supabase/arrange.sql in the Supabase SQL Editor."
+      : "Couldn't save the new order.\n\nDetails: " + (error.message || ""));
+    return;
+  }
+  arranging = false;
+  arrangeOrder = [];
+  sortMode[myReader] = "mine";
+  shelfPage[myReader] = 0;
+  try { localStorage.setItem(SORT_KEY, JSON.stringify(sortMode)); } catch { /* fine */ }
+  if (await loadEntries()) render();
 }
 
 // ---------- One series card ----------
